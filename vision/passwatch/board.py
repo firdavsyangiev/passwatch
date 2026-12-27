@@ -54,6 +54,10 @@ class Detection:
     # Colour histogram of the plate, normalised to sum to 1. Optional.
     look: np.ndarray | None = None
 
+    @property
+    def area(self) -> float:
+        return (self.box[2] - self.box[0]) * (self.box[3] - self.box[1])
+
 
 @dataclass
 class Dish:
@@ -176,7 +180,11 @@ class PassBoard:
         previous, self.now = self.now, at
 
         zone = self.config.zone
-        seen = [d for d in detections if inside(((d.box[0] + d.box[2]) / 2, (d.box[1] + d.box[3]) / 2), zone)]
+        seen = [
+            d
+            for d in detections
+            if inside(((d.box[0] + d.box[2]) / 2, (d.box[1] + d.box[3]) / 2), zone) and d.area >= self.config.min_area
+        ]
 
         # Expire first. Otherwise, after a gap in the video, a new plate could
         # inherit the clock of one that left long ago.

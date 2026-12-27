@@ -69,7 +69,7 @@ def cmd_photo(args) -> None:
         picture = cv2.imread(name)
         if picture is None:
             sys.exit(f"cannot read {name}")
-        found = detector.look(picture)
+        found = [d for d in detector.look(picture) if d.area >= args.min_area]
         out = Path(args.out) / f"{Path(name).stem}_found.jpg"
         out.parent.mkdir(parents=True, exist_ok=True)
         cv2.imwrite(str(out), outline(picture, found), [cv2.IMWRITE_JPEG_QUALITY, 93])
@@ -136,6 +136,7 @@ def main(argv: list[str] | None = None) -> None:
     f.add_argument("--look-for", nargs="+", metavar="FOOD", help="also look for these, for example bread banana (only without trained weights)")
     f.add_argument("--weights", default="yoloe-26s-seg.pt")
     f.add_argument("--confidence", type=float, default=0.35)
+    f.add_argument("--min-area", type=float, default=0.0, help="share of the photo a dish must fill, to skip sauce cups")
     f.add_argument("--device")
     f.set_defaults(func=cmd_photo)
 

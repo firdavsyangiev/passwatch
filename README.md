@@ -148,7 +148,8 @@ passwatch evaluate --events events.jsonl --truth stopwatch.csv
 - If a dish is replaced within four seconds by an identical one in the same spot, the two are counted as one.
 - A dish hidden for more than four seconds is counted as taken. Both limits come from `grace_s`.
 - The camera has to stay still.
-- Sauce cups can be counted as dishes.
+- Sauce cups can be counted as dishes. Set `min_area` (or `--min-area 0.04` for photos) to skip small things.
+- Naming a dish from its picture is not reliable yet: asked to choose from the menu, the model called nachos a burrito bowl.
 - Strong coloured light, such as neon, changes how a dish looks and has not been tested on video.
 
 ## Privacy

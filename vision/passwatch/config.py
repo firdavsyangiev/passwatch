@@ -16,6 +16,9 @@ class Config:
     warn_s: float = 360.0
     late_s: float = 600.0
 
+    # Share of the picture a dish must fill. Raise it to ignore sauce cups.
+    min_area: float = 0.0
+
     # A plate must be visible this long before it counts, so a flicker is not a dish.
     confirm_s: float = 0.8
     # A plate may vanish this long (a hand, a person leaning in) before it counts as taken.
@@ -39,6 +42,8 @@ class Config:
             raise ValueError("zone needs at least three points")
         if not 0 < self.warn_s < self.late_s:
             raise ValueError("expected 0 < warn_s < late_s")
+        if not 0 <= self.min_area < 1:
+            raise ValueError("min_area is a share between 0 and 1")
         if self.confirm_s < 0 or self.grace_s < 0:
             raise ValueError("confirm_s and grace_s cannot be negative")
 

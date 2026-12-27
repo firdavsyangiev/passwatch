@@ -139,6 +139,12 @@ def test_plate_outside_the_pass_is_ignored():
     assert [d.box for d in board.waiting()] == [B]
 
 
+def test_small_things_can_be_ignored():
+    board = PassBoard(Config(min_area=0.02, confirm_s=0))
+    board.update(0, [Detection(A), Detection((0.7, 0.7, 0.8, 0.8))])  # a dish and a sauce cup
+    assert [d.box for d in board.waiting()] == [A]
+
+
 def test_gap_in_the_video_does_not_revive_an_old_dish():
     board = PassBoard(CFG)
     play(board, [(0, 5, A, 1, None)])
