@@ -29,12 +29,20 @@ def _report_failures(pub) -> None:
             print(f"warning: {pub.failed} updates did not reach the API ({pub.last_error})", file=sys.stderr)
 
 
+def _prompts(args) -> list[str] | None:
+    if not args.look_for:
+        return None
+    from .video import ZERO_SHOT_PROMPTS
+
+    return [*ZERO_SHOT_PROMPTS, *args.look_for]
+
+
 def cmd_run(args) -> None:
     from .video import DishNamer, PlateDetector, run
 
     config = Config.load(args.config) if args.config else Config()
     source = int(args.source) if args.source.isdigit() else args.source
-    detector = PlateDetector(args.weights, confidence=args.confidence, device=args.device, tracker=args.tracker)
+    detector = PlateDetector(args.weights, _prompts(args), args.confidence, args.tracker, args.device)
     namer = DishNamer(args.dish_weights) if args.dish_weights else None
     pub = _publisher(args)
     events = run(source, detector, config, namer, args.fps, args.output, pub, args.show)
@@ -56,7 +64,7 @@ def cmd_photo(args) -> None:
 
     from .video import PlateDetector, outline
 
-    detector = PlateDetector(args.weights, confidence=args.confidence, device=args.device)
+    detector = PlateDetector(args.weights, _prompts(args), args.confidence, device=args.device)
     for name in args.photos:
         picture = cv2.imread(name)
         if picture is None:
@@ -109,6 +117,7 @@ def main(argv: list[str] | None = None) -> None:
     r = sub.add_parser("run", help="watch a video file, a camera (0) or a stream URL")
     r.add_argument("source")
     r.add_argument("--weights", default="yoloe-26s-seg.pt")
+    r.add_argument("--look-for", nargs="+", metavar="FOOD", help="also look for these, for example bread \"fruit on a plate\" (only without trained weights)")
     r.add_argument("--dish-weights", help="image classifier that names the dish")
     r.add_argument("--confidence", type=float, default=0.35)
     r.add_argument("--tracker", default="bytetrack.yaml")
@@ -124,6 +133,7 @@ def main(argv: list[str] | None = None) -> None:
     f = sub.add_parser("photo", help="find the dishes in still photos")
     f.add_argument("photos", nargs="+")
     f.add_argument("--out", default="data/found")
+    f.add_argument("--look-for", nargs="+", metavar="FOOD", help="also look for these, for example bread \"fruit on a plate\" (only without trained weights)")
     f.add_argument("--weights", default="yoloe-26s-seg.pt")
     f.add_argument("--confidence", type=float, default=0.35)
     f.add_argument("--device")

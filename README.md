@@ -14,6 +14,7 @@ In a restaurant, a finished dish sits at the pass until someone carries it out. 
 | Dashboard | Working |
 | Detection without training | Working through an open-vocabulary model, slow on a CPU |
 | Whole pipeline on rendered video | Working, measured below |
+| Whole pipeline on one real video at home | Working after naming the menu, measured below |
 | Detector trained on real kitchen footage | Not yet, waiting for footage |
 | Dish names (classifier) | Training code is ready, no trained model yet |
 | Accuracy in a real kitchen | **Not measured yet** |
@@ -36,7 +37,7 @@ The interesting part is [`vision/passwatch/board.py`](vision/passwatch/board.py)
 
 ## Results
 
-Nothing here was measured in a working kitchen. There are three separate checks, from easiest to hardest.
+Nothing here was measured in a working kitchen. There are four separate checks, from easiest to hardest.
 
 ### 1. Logic only, simulated detections
 
@@ -75,6 +76,19 @@ The first run on these clips counted 11 dishes where there were 6: an arm moving
 
 A perfect score on rendered images says little about real ones, so a real kitchen needs a detector trained on real footage.
 
+### 4. Real video, at home
+
+One 70 second phone video of a kitchen table: a bowl of food, two bananas on a plate, a round loaf of bread, and a mug of water that should not count. The true times were read from the frames before the first run. Untrained open-vocabulary model.
+
+| Dish | Real wait | First run, default settings | After adding "bread" and "fruit on a plate", confidence 0.25 |
+|---|---|---|---|
+| Bowl of food | 44.4 s | 44.2 s | 44.2 s |
+| Bananas | 26.4 s | 11.4 s, seen 14 s late | 25.1 s |
+| Bread | 32.2 s | not found | 32.2 s |
+| Mug of water | not a dish | not counted | not counted |
+
+The clock held while a hand covered the bowl several times and while the bowl was pushed to a new place. The misses came from the detector: it had not been told to look for bread. The last column was tuned on this same video, so it is not proof for the next one.
+
 ## Try it
 
 Needs Python 3.10+ and Node 20.9+.
@@ -111,7 +125,7 @@ pip install -e "./vision[video]"
 passwatch run service.mp4 --device mps --output annotated.mp4 --events events.jsonl
 ```
 
-For still photos, use `passwatch photo dish.jpg`. `--device mps` is for Apple silicon. A dish turns yellow after 6 minutes and red after 10. Copy `vision/config.example.json` to change that or to mark the counter area, then pass it with `--config`. For a clip of a minute or two, `vision/config.test-clip.json` uses 20 and 40 seconds.
+For still photos, use `passwatch photo dish.jpg`. Name what is on the menu if it is not a plate, bowl, pan or box of food: `--look-for bread "fruit on a plate"`. `--device mps` is for Apple silicon. A dish turns yellow after 6 minutes and red after 10. Copy `vision/config.example.json` to change that or to mark the counter area, then pass it with `--config`. For a clip of a minute or two, `vision/config.test-clip.json` uses 20 and 40 seconds.
 
 ## Train on your own kitchen
 

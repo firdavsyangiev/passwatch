@@ -168,17 +168,20 @@ def draw(frame: np.ndarray, board: PassBoard) -> np.ndarray:
     polygon = np.array([(x * w, y * h) for x, y in board.config.zone], np.int32)
     cv2.polylines(out, [polygon], True, (235, 235, 235), max(1, line // 2), cv2.LINE_AA)
 
-    for d in board.waiting():
-        colour = COLOURS[d.level]
-        x1, y1, x2, y2 = (int(v * k) for v, k in zip(d.box, (w, h, w, h)))
+    waiting = board.waiting()
+    corners = {d.id: [int(v * k) for v, k in zip(d.box, (w, h, w, h))] for d in waiting}
+    for d in waiting:
+        x1, y1, x2, y2 = corners[d.id]
         hidden = d.last_seen < board.now
-        cv2.rectangle(out, (x1, y1), (x2, y2), colour, 1 if hidden else line, cv2.LINE_AA)
+        cv2.rectangle(out, (x1, y1), (x2, y2), COLOURS[d.level], 1 if hidden else line, cv2.LINE_AA)
+    for d in waiting:  # labels last, so that no other box runs through them
+        x1, y1 = corners[d.id][:2]
         wait = board.wait_of(d)
         text = f"#{d.id} {d.label + ' ' if d.label else ''}{int(wait // 60)}:{int(wait % 60):02d}"
         (tw, th), base = cv2.getTextSize(text, font, s, max(1, round(s)))
         pad = round(8 * s)
         top = max(0, y1 - th - base - 2 * pad)
-        cv2.rectangle(out, (x1, top), (x1 + tw + 2 * pad, top + th + base + 2 * pad), colour, -1)
+        cv2.rectangle(out, (x1, top), (x1 + tw + 2 * pad, top + th + base + 2 * pad), COLOURS[d.level], -1)
         cv2.putText(out, text, (x1 + pad, top + th + pad), font, s, (255, 255, 255), max(1, round(s)), cv2.LINE_AA)
     return out
 
