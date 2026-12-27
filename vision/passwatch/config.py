@@ -28,7 +28,8 @@ class Config:
 
     # Matching thresholds, see board.py.
     same_place_iou: float = 0.45
-    relink_iou: float = 0.30
+    unmoved_iou: float = 0.75
+    same_place_share: float = 0.60
     # On nine food photos with shifted light and framing, the same dish scored 0.76 or
     # more and different dishes 0.49 or less. Re-check on footage from the real camera.
     min_similarity: float = 0.65

@@ -13,7 +13,8 @@ In a restaurant, a finished dish sits at the pass until someone carries it out. 
 | Timing logic and API | Working, covered by tests |
 | Dashboard | Working |
 | Detection without training | Working through an open-vocabulary model, slow on a CPU |
-| Detector trained on kitchen footage | Not yet, waiting for footage |
+| Whole pipeline on rendered video | Working, measured below |
+| Detector trained on real kitchen footage | Not yet, waiting for footage |
 | Dish names (classifier) | Training code is ready, no trained model yet |
 | Accuracy in a real kitchen | **Not measured yet** |
 
@@ -30,16 +31,49 @@ The interesting part is [`vision/passwatch/board.py`](vision/passwatch/board.py)
 - If it does not return, the wait ends at the last moment it was seen, so those extra seconds are never added.
 - Two dishes whose tracker numbers get swapped keep their own clocks.
 
-### Simulated results
+- The clock covers the time a dish stands still. Carrying it in or out is not waiting.
+- Half a dish next to someone's arm is still the same dish, not a new one.
+
+## Results
+
+Nothing here was measured in a working kitchen. There are three separate checks, from easiest to hardest.
+
+### 1. Logic only, simulated detections
 
 200 random services with 4,095 dishes, including hidden dishes, missed frames, changed tracker numbers and dishes replaced in the same spot. A dish counts as correct only if both its start and its end are within 2 seconds.
 
 | Method | Correct | Dishes reported |
 |---|---|---|
 | Tracker numbers only | 2,375 of 4,095 (58%) | 5,855 |
-| Board | 4,078 of 4,095 (99.6%) | 4,098 |
+| Board | 4,084 of 4,095 (99.7%) | 4,095 |
 
-This tests the logic, not the detector. Real footage will be harder. Reproduce it with `passwatch evaluate --simulate 200`.
+Reproduce it with `passwatch evaluate --simulate 200`.
+
+### 2. Whole pipeline, rendered video
+
+![Four dishes on a rendered counter, one of them marked red after 40 seconds](docs/rendered-clip.jpg)
+
+*A 3D scene made in code, not a real kitchen. Limits are set to 20 and 40 seconds for these short clips.*
+
+[`vision/synthetic`](vision/synthetic) films a 3D kitchen pass, so the exact time of every dish is known. The detector was trained on 176 rendered photos of other random scenes.
+
+| Clip | Open-vocabulary model | Trained on rendered photos |
+|---|---|---|
+| Three clips used while fixing bugs | 8 of 11 | 11 of 11 |
+| One clip kept aside until the end | 4 of 7 | **7 of 7**, worst error 0.13 s |
+
+The first run on these clips counted 11 dishes where there were 6: an arm moving off a dish made it look like a new one. The simulation in check 1 had no such case. The fix is in `board.py`, with tests.
+
+### 3. Real photos, detection only
+
+![Real photos of a fajita pan, a burrito bowl and nachos with the detected dishes outlined](docs/real-photos.jpg)
+
+*Boxes drawn by `passwatch photo`. A photo has no time in it, so there is no clock.*
+
+- The open-vocabulary model found the main dish in all five real food photos. It also counted some sauce cups as dishes.
+- The detector trained on rendered photos failed here. It missed the bowl and the nachos, and marked a beer label as a dish.
+
+A perfect score on rendered images says little about real ones, so a real kitchen needs a detector trained on real footage.
 
 ## Try it
 
@@ -66,7 +100,7 @@ pip install -e "./vision[video]"
 passwatch run service.mp4 --device mps --output annotated.mp4 --events events.jsonl
 ```
 
-`--device mps` is for Apple silicon. A dish turns yellow after 6 minutes and red after 10. Copy `vision/config.example.json` to change that or to mark the counter area, then pass it with `--config`. For a clip of a minute or two, `vision/config.test-clip.json` uses 20 and 40 seconds.
+For still photos, use `passwatch photo dish.jpg`. `--device mps` is for Apple silicon. A dish turns yellow after 6 minutes and red after 10. Copy `vision/config.example.json` to change that or to mark the counter area, then pass it with `--config`. For a clip of a minute or two, `vision/config.test-clip.json` uses 20 and 40 seconds.
 
 ## Train on your own kitchen
 
@@ -89,10 +123,12 @@ passwatch evaluate --events events.jsonl --truth stopwatch.csv
 - If a dish is replaced within four seconds by an identical one in the same spot, the two are counted as one.
 - A dish hidden for more than four seconds is counted as taken. Both limits come from `grace_s`.
 - The camera has to stay still.
+- Sauce cups can be counted as dishes.
+- Strong coloured light, such as neon, changes how a dish looks and has not been tested on video.
 
 ## Privacy
 
-PassWatch follows dishes, not people. It has no face recognition and does not measure staff. The API stores dish names and times, never images. Footage, photos and model weights are excluded from this repository.
+PassWatch follows dishes, not people. It has no face recognition and does not measure staff. The API stores dish names and times, never images. Footage, training photos and model weights stay out of this repository.
 
 ## License
 

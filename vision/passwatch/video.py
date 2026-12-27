@@ -60,7 +60,14 @@ class PlateDetector:
 
     def __call__(self, frame: np.ndarray) -> list[Detection]:
         # agnostic_nms: "plate of food" and "bowl of food" on one plate are one plate.
-        result = self.model.track(frame, agnostic_nms=True, iou=0.5, **self.options)[0]
+        return self._read(frame, self.model.track(frame, agnostic_nms=True, iou=0.5, **self.options)[0])
+
+    def look(self, photo: np.ndarray) -> list[Detection]:
+        """One photo on its own, without tracking."""
+        options = {k: v for k, v in self.options.items() if k not in ("tracker", "persist")}
+        return self._read(photo, self.model.predict(photo, agnostic_nms=True, iou=0.5, **options)[0])
+
+    def _read(self, frame: np.ndarray, result) -> list[Detection]:
         out = []
         for b in result.boxes:
             if self.model.names[int(b.cls[0])] in ZERO_SHOT_IGNORE:
@@ -133,6 +140,22 @@ def frames(source: str | int, target_fps: float | None = None) -> Iterator[tuple
             yield t, frame
     finally:
         cap.release()
+
+
+def outline(photo: np.ndarray, found: Sequence[Detection]) -> np.ndarray:
+    out = photo.copy()
+    h, w = out.shape[:2]
+    s = max(0.6, max(h, w) / 1500)
+    for d in found:
+        x1, y1, x2, y2 = (int(v * k) for v, k in zip(d.box, (w, h, w, h)))
+        cv2.rectangle(out, (x1, y1), (x2, y2), COLOURS["ok"], max(3, round(5 * s)), cv2.LINE_AA)
+        text = f"dish {d.confidence:.0%}"
+        (tw, th), base = cv2.getTextSize(text, cv2.FONT_HERSHEY_DUPLEX, s, 1)
+        pad = round(9 * s)
+        x, y = min(x1, w - tw - 2 * pad), max(y1, 0)
+        cv2.rectangle(out, (x, y), (x + tw + 2 * pad, y + th + base + 2 * pad), COLOURS["ok"], -1)
+        cv2.putText(out, text, (x + pad, y + th + pad), cv2.FONT_HERSHEY_DUPLEX, s, (255, 255, 255), 1, cv2.LINE_AA)
+    return out
 
 
 def draw(frame: np.ndarray, board: PassBoard) -> np.ndarray:

@@ -18,6 +18,14 @@ It also uses the place where the plate last stood still, not where it was last s
 Plates tend to leave and arrive along the same path, and trackers like to give the new
 one the old number, so the last sighting of a plate on its way out is a trap.
 
+When something shows up where a dish was hidden, it is not always clear at once what it
+is: with an arm still half over it, the old dish looks like a new one. So a newcomer in
+the place of a hidden dish has to wait. Either it comes to look like the old dish, and
+the two are joined, or the grace period runs out, and it was a new dish all along.
+
+The clock covers the time a dish stands still. Being carried in or out is not waiting,
+and a dish that is only carried past the camera never counts at all.
+
 No video or model code in here: it takes boxes and timestamps, so it can be tested
 without a camera.
 """
@@ -58,6 +66,9 @@ class Dish:
     level: Level = "ok"
     look: np.ndarray | None = None
     rest: Box | None = None  # where it last stood still
+    still_since: float = 0.0
+    still_until: float = 0.0
+    first_box: Box | None = None
     votes: Counter = field(default_factory=Counter)
 
     @property
@@ -91,6 +102,16 @@ def iou(a: Box, b: Box) -> float:
     inter = w * h
     area = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
     return inter / area if area > 0 else 0.0
+
+
+def within(inner: Box, outer: Box) -> float:
+    """Share of the smaller box that the two have in common. Half a dish is still in its place."""
+    w = min(inner[2], outer[2]) - max(inner[0], outer[0])
+    h = min(inner[3], outer[3]) - max(inner[1], outer[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    smaller = min((b[2] - b[0]) * (b[3] - b[1]) for b in (inner, outer))
+    return w * h / smaller if smaller > 0 else 0.0
 
 
 def similarity(a: np.ndarray | None, b: np.ndarray | None) -> float:
@@ -159,13 +180,14 @@ class PassBoard:
 
         # Expire first. Otherwise, after a gap in the video, a new plate could
         # inherit the clock of one that left long ago.
-        events = self._expire()
+        events = self._expire(previous)
         for dish_id, det in self._match(seen, previous):
             if dish_id is None:
                 self._add(det)
             else:
                 self._refresh(self.dishes[dish_id], det)
 
+        self._join()
         events += self._advance()
         return events
 
@@ -173,9 +195,8 @@ class PassBoard:
 
     def _match(self, seen: list[Detection], previous: float) -> list[tuple[int | None, Detection]]:
         cfg = self.config
-        visible = {i for i, d in self.dishes.items() if d.last_seen >= previous}
-        moving = {i for i, d in self.dishes.items() if self.now - d.last_seen <= cfg.slide_gap_s}
-        hidden = set(self.dishes) - visible
+        recent = {i for i, d in self.dishes.items() if d.last_seen >= previous or self.now - d.last_seen <= cfg.slide_gap_s}
+        hidden = {i for i, d in self.dishes.items() if d.last_seen < previous}
         free_det = set(range(len(seen)))
         free_dish = set(self.dishes)
         out: list[tuple[int | None, Detection]] = []
@@ -191,72 +212,130 @@ class PassBoard:
             pairs = []
             for i in ids & free_dish:
                 dish = self.dishes[i]
-                place = (dish.rest or dish.box) if resting else dish.box
                 for k in free_det:
-                    overlap = iou(place, seen[k].box)
+                    overlap = within(seen[k].box, dish.rest) if resting else iou(dish.box, seen[k].box)
                     if overlap < threshold:
                         continue
-                    if resting and similarity(dish.look, seen[k].look) < cfg.min_similarity:
+                    # A box that has not moved is the same dish, even with a hand on it.
+                    # One that has moved may be another dish being carried across.
+                    certain = not resting and overlap >= cfg.unmoved_iou
+                    if not certain and similarity(dish.look, seen[k].look) < cfg.min_similarity:
                         continue
                     pairs.append((overlap, i, k))
             return pairs
 
-        take(by_place(visible, cfg.same_place_iou, resting=False))
+        take(by_place(recent, cfg.same_place_iou, resting=False))
         take(
             [
                 (iou(self.dishes[i].box, seen[k].box), i, k)
-                for i in moving & free_dish
+                for i in recent & free_dish
                 for k in free_det
                 if seen[k].track_id is not None
                 and seen[k].track_id == self.dishes[i].track_id
                 and similarity(self.dishes[i].look, seen[k].look) >= cfg.min_similarity
             ]
         )
-        take(by_place(hidden, cfg.relink_iou, resting=True))
+        take(by_place(hidden, cfg.same_place_share, resting=True))
 
-        out += [(None, seen[k]) for k in sorted(free_det)]
+        # Part of a dish that was just recognised, such as the half left of an arm, is not another dish.
+        known = [self.dishes[i].rest for i, _ in out if self.dishes[i].confirmed]
+        out += [
+            (None, seen[k])
+            for k in sorted(free_det)
+            if not any(within(seen[k].box, place) >= cfg.same_place_share for place in known)
+        ]
         return out
 
     def _add(self, det: Detection) -> None:
         dish = Dish(self._next_id, det.box, det.track_id, self.now, self.now, look=det.look)
+        dish.rest = dish.first_box = det.box
+        dish.still_since = dish.still_until = self.now
         if det.label:
             dish.votes[det.label] += 1
         self.dishes[dish.id] = dish
         self._next_id += 1
 
     def _refresh(self, dish: Dish, det: Detection) -> None:
-        if iou(dish.box, det.box) >= 0.85:
+        if iou(dish.rest, det.box) >= self.config.unmoved_iou:
+            dish.still_until = self.now
+            dish.rest = tuple(0.8 * a + 0.2 * b for a, b in zip(dish.rest, det.box))
+        elif iou(dish.box, det.box) >= 0.85:  # it moved, and has stopped
             dish.rest = det.box
+            dish.still_since = dish.still_until = self.now
         dish.box = det.box
         dish.track_id = det.track_id
         dish.last_seen = self.now
         if det.label:
             dish.votes[det.label] += 1
-        if det.look is not None:
-            # Drift slowly: a hand over the plate must not become its new look.
-            dish.look = det.look if dish.look is None else 0.95 * dish.look + 0.05 * det.look
+        if det.look is None:
+            return
+        if dish.look is None:
+            dish.look = det.look
+        elif not dish.confirmed:
+            # Still settling: an arm may just be moving off it, so trust what is seen now.
+            dish.look = 0.5 * dish.look + 0.5 * det.look
+        elif similarity(dish.look, det.look) >= self.config.min_similarity:
+            dish.look = 0.95 * dish.look + 0.05 * det.look
 
-    def _expire(self) -> list[Event]:
+    def _newcomer(self, hidden: Dish) -> Dish | None:
+        """An unconfirmed dish that turned up right where a confirmed one was last at rest.
+
+        One that was seen on its way there is not in doubt: it is another dish.
+        """
+        place = hidden.rest
+        rivals = [
+            d
+            for d in self.dishes.values()
+            if not d.confirmed and d.placed_at > hidden.last_seen and within(d.first_box, place) >= self.config.same_place_share
+        ]
+        return max(rivals, key=lambda d: iou(place, d.box), default=None)
+
+    def _hidden(self) -> list[Dish]:
+        return [d for d in self.dishes.values() if d.confirmed and d.last_seen < self.now]
+
+    def _join(self) -> None:
+        # The dish itself is in view again, so whatever was seen in its place was part of it.
+        for old in [d for d in self.dishes.values() if d.confirmed and d.last_seen == self.now]:
+            for new in [d for d in self.dishes.values() if not d.confirmed]:
+                if within(new.box, old.rest) >= self.config.same_place_share:
+                    del self.dishes[new.id]
+        for old in self._hidden():
+            new = self._newcomer(old)
+            if new is None or similarity(old.look, new.look) < self.config.min_similarity:
+                continue
+            old.box, old.track_id, old.last_seen = new.box, new.track_id, new.last_seen
+            old.rest, old.still_until = new.rest, new.still_until
+            old.votes += new.votes
+            del self.dishes[new.id]
+
+    def _expire(self, previous: float) -> list[Event]:
         events = []
         for dish in list(self.dishes.values()):
-            gone_for = self.now - dish.last_seen
-            limit = self.config.grace_s if dish.confirmed else self.config.confirm_s
-            if gone_for <= limit:
+            if dish.confirmed:
+                since, limit = dish.last_seen, self.config.grace_s
+                rival = self._newcomer(dish)
+                if rival is not None and rival.last_seen >= previous:
+                    since = rival.placed_at  # give the two a chance to turn out the same
+            else:
+                since, limit = dish.last_seen, self.config.confirm_s
+            if self.now - since <= limit:
                 continue
             del self.dishes[dish.id]
             if dish.confirmed:
-                wait = dish.last_seen - dish.placed_at
-                events.append(Event("picked_up", dish.id, dish.last_seen, wait, dish.label))
+                wait = dish.still_until - dish.placed_at
+                events.append(Event("picked_up", dish.id, dish.still_until, wait, dish.label))
         return events
 
     def _advance(self) -> list[Event]:
         cfg, events = self.config, []
+        undecided = {new.id for old in self._hidden() if (new := self._newcomer(old))}
         for dish in sorted(self.dishes.values(), key=lambda d: d.id):
-            visible_for = dish.last_seen - dish.placed_at
             if not dish.confirmed:
-                if visible_for < cfg.confirm_s:
+                still_for = dish.still_until - dish.still_since
+                if dish.still_until < self.now or still_for < cfg.confirm_s or dish.id in undecided:
                     continue
                 dish.confirmed = True
+                dish.placed_at = dish.still_since
                 events.append(Event("placed", dish.id, dish.placed_at, 0.0, dish.label))
             # A hidden plate may already be gone, so do not raise an alarm about it.
             if dish.last_seen < self.now:

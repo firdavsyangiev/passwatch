@@ -21,3 +21,4 @@ next-env.d.ts
 !.env.example
 .DS_Store
 *.tsbuildinfo
+vision/synthetic/bundle.js

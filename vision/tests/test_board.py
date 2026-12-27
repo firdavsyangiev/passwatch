@@ -89,9 +89,47 @@ def test_new_plate_arriving_where_the_old_one_left_is_a_new_dish():
         dets = [] if y is None else [Detection((0.2, y, 0.4, y + 0.2), 1, None, 1.0, RED)]
         events += board.update(t, dets)
     taken = [e for e in events if e.kind == "picked_up"]
-    assert [round(e.at, 1) for e in taken] == [pytest.approx(5.3, abs=0.15)]
+    assert [round(e.at, 1) for e in taken] == [pytest.approx(5.0, abs=0.15)]
     assert len(board.waiting()) == 1
-    assert board.waiting()[0].placed_at == pytest.approx(7, abs=0.35)
+    assert board.waiting()[0].placed_at == pytest.approx(7.4, abs=0.15)  # when it stands, not when it appears
+
+
+def test_dish_that_reappears_half_covered_is_not_a_new_dish():
+    """Found on the rendered clips: an arm moving away showed a strange-looking half dish first."""
+    sleeve = np.array([0.1, 0.1, 0.8])
+    half = (0.2, 0.2, 0.3, 0.4)
+    board = PassBoard(CFG)
+    script = [(0, 5, A, 1, RED), (7, 8.2, half, 9, sleeve), (8.2, 14, A, 9, RED)]
+    events = play(board, script)
+    assert kinds(events) == ["placed", "warn"]
+    assert board.wait_of(board.waiting()[0]) == pytest.approx(14, abs=0.15)
+
+
+def test_dish_split_in_two_by_an_arm_stays_one_dish():
+    left, whole = (0.2, 0.2, 0.29, 0.4), A
+    sleeve = np.array([0.1, 0.1, 0.8])
+    board, events = PassBoard(CFG), []
+    for n in range(120):
+        t = n / 10
+        dets = [Detection(whole, 1, None, 1.0, RED)]
+        if 5 <= t < 7:  # the detector flips between the half and the whole
+            dets = [[Detection(left, 2, None, 0.5, sleeve)], [], [Detection(whole, 1, None, 0.5, sleeve), Detection(left, 2, None, 0.5, sleeve)]][n % 3]
+        events += board.update(t, dets)
+    assert kinds(events) == ["placed", "warn"]
+    assert len(board.dishes) == 1
+
+
+def test_dish_carried_over_another_does_not_steal_its_clock():
+    board, events = PassBoard(CFG), []
+    for n in range(100):
+        t = n / 10
+        dets = [Detection(A, 1, None, 1.0, RED)]
+        if 5 <= t < 5.6:  # passes right above A and hides it
+            y = 0.5 - (t - 5)
+            dets = [Detection((0.22, y, 0.42, y + 0.2), 2, None, 1.0, GREEN)]
+        events += board.update(t, dets)
+    assert kinds(events) == ["placed"]
+    assert [(d.box, round(board.wait_of(d))) for d in board.waiting()] == [(A, 10)]
 
 
 def test_plate_outside_the_pass_is_ignored():

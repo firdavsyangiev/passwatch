@@ -48,6 +48,26 @@ def cmd_run(args) -> None:
         print(f"  #{e.dish_id:<3} {e.label or '-':<10} waited {e.wait_s:6.1f} s")
 
 
+def cmd_photo(args) -> None:
+    """Find the dishes in still photos. A photo has no time in it, so there is no clock."""
+    from pathlib import Path
+
+    import cv2
+
+    from .video import PlateDetector, outline
+
+    detector = PlateDetector(args.weights, confidence=args.confidence, device=args.device)
+    for name in args.photos:
+        picture = cv2.imread(name)
+        if picture is None:
+            sys.exit(f"cannot read {name}")
+        found = detector.look(picture)
+        out = Path(args.out) / f"{Path(name).stem}_found.jpg"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(out), outline(picture, found), [cv2.IMWRITE_JPEG_QUALITY, 93])
+        print(f"{name}: {len(found)} found, saved {out}")
+
+
 def cmd_demo(args) -> None:
     """Play a simulated service into the API, so the dashboard can be seen without a camera."""
     from .simulate import random_scene
@@ -100,6 +120,14 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--api", help="for example http://localhost:8000")
     r.add_argument("--show", action="store_true")
     r.set_defaults(func=cmd_run)
+
+    f = sub.add_parser("photo", help="find the dishes in still photos")
+    f.add_argument("photos", nargs="+")
+    f.add_argument("--out", default="data/found")
+    f.add_argument("--weights", default="yoloe-26s-seg.pt")
+    f.add_argument("--confidence", type=float, default=0.35)
+    f.add_argument("--device")
+    f.set_defaults(func=cmd_photo)
 
     d = sub.add_parser("demo", help="play a simulated service")
     d.add_argument("--api")
