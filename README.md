@@ -77,7 +77,16 @@ A perfect score on rendered images says little about real ones, so a real kitche
 
 ## Try it
 
-Needs Python 3.10+ and Node 20.9+. In three terminals:
+Needs Python 3.10+ and Node 20.9+.
+
+```bash
+./demo.sh
+```
+
+This installs what is missing, starts the API and the dashboard, plays a simulated service and opens http://localhost:3010. Ctrl+C stops everything.
+
+<details>
+<summary>The same by hand, in three terminals</summary>
 
 ```bash
 # 1. API
@@ -92,6 +101,8 @@ cd dashboard && npm install && npm run dev
 export PASSWATCH_TOKEN=choose-something
 passwatch demo --api http://localhost:8000
 ```
+
+</details>
 
 With a real video:
 

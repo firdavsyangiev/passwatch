@@ -22,3 +22,6 @@ next-env.d.ts
 .DS_Store
 *.tsbuildinfo
 vision/synthetic/bundle.js
+demo.db*
+dashboard/AGENTS.md
+dashboard/CLAUDE.md
