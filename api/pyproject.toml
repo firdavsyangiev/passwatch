@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "passwatch-api"
+version = "0.1.0"
+description = "Stores what happened at the pass and streams it to the dashboard"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+dependencies = ["fastapi>=0.115", "uvicorn[standard]>=0.30"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.setuptools]
+packages = ["passwatch_api"]

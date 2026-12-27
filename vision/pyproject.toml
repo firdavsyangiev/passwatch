@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "passwatch"
+version = "0.1.0"
+description = "Times how long finished dishes wait at the kitchen pass"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+video = [
+    "ultralytics>=8.4",
+    "opencv-python>=4.9",
+    "clip @ git+https://github.com/ultralytics/CLIP.git", # text prompts for the untrained mode
+]
+dev = ["pytest>=8"]
+
+[project.scripts]
+passwatch = "passwatch.cli:main"
+
+[tool.setuptools]
+packages = ["passwatch"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
