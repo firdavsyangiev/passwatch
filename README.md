@@ -80,14 +80,14 @@ A perfect score on rendered images says little about real ones, so a real kitche
 
 One 70 second phone video of a kitchen table: a bowl of food, two bananas on a plate, a round loaf of bread, and a mug of water that should not count. The true times were read from the frames before the first run. Untrained open-vocabulary model.
 
-| Dish | Real wait | First run, default settings | After adding "bread" and "fruit on a plate", confidence 0.25 |
+| Dish | Real wait | First run, default settings | After naming the menu: `--look-for bread banana` |
 |---|---|---|---|
 | Bowl of food | 44.4 s | 44.2 s | 44.2 s |
-| Bananas | 26.4 s | 11.4 s, seen 14 s late | 25.1 s |
+| Bananas | 26.4 s | 11.4 s, seen 14 s late | 26.1 s |
 | Bread | 32.2 s | not found | 32.2 s |
 | Mug of water | not a dish | not counted | not counted |
 
-The clock held while a hand covered the bowl several times and while the bowl was pushed to a new place. The misses came from the detector: it had not been told to look for bread. The last column was tuned on this same video, so it is not proof for the next one.
+The clock held while a hand covered the bowl several times and while the bowl was pushed to a new place. The misses came from the words, not the picture: asked for "plate of food" the model gave the bananas 0.25, asked for "banana" 0.71, and blurring the video further changed little. The last column was tuned on this same video, so it is not proof for the next one.
 
 ## Try it
 
@@ -125,7 +125,7 @@ pip install -e "./vision[video]"
 passwatch run service.mp4 --device mps --output annotated.mp4 --events events.jsonl
 ```
 
-For still photos, use `passwatch photo dish.jpg`. Name what is on the menu if it is not a plate, bowl, pan or box of food: `--look-for bread "fruit on a plate"`. `--device mps` is for Apple silicon. A dish turns yellow after 6 minutes and red after 10. Copy `vision/config.example.json` to change that or to mark the counter area, then pass it with `--config`. For a clip of a minute or two, `vision/config.test-clip.json` uses 20 and 40 seconds.
+For still photos, use `passwatch photo dish.jpg`. Name what is on the menu if it is not a plate, bowl, pan or box of food: `--look-for bread banana`. `--device mps` is for Apple silicon. A dish turns yellow after 6 minutes and red after 10. Copy `vision/config.example.json` to change that or to mark the counter area, then pass it with `--config`. For a clip of a minute or two, `vision/config.test-clip.json` uses 20 and 40 seconds.
 
 ## Train on your own kitchen
 
